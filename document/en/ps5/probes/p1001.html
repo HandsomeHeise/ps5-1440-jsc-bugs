@@ -1,0 +1,20 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>p1001 WebP frame exceeds canvas (bug 321749, OOB write)</title></head>
+<body><pre id="log"></pre>
+<script>
+function emit(t,m){var s=t+(m!==undefined?' '+m:'');document.getElementById('log').textContent+=s+'\n';
+  try{var x=new XMLHttpRequest();x.open('GET','/beacon/P1001-'+encodeURIComponent(s),false);x.send();}catch(e){}}
+window.onerror=function(m){emit('ERR',String(m).slice(0,140));};
+emit('START','p1001');
+var image = new Image();
+image.onload = function(){
+  emit('LOADED','nw='+image.naturalWidth+' nh='+image.naturalHeight);
+  try {
+    var canvas = document.createElement('canvas'); canvas.width=32; canvas.height=32;
+    canvas.getContext('2d').drawImage(image,0,0);
+    emit('DREW','canvas draw done');
+  } catch(e){ emit('EX', String(e).slice(0,120)); }
+  setTimeout(function(){ emit('DONE','p1001-complete'); }, 500);
+};
+image.onerror = function(){ emit('IMGER','load error'); };
+image.src = 'resources/awebp-frame-exceeds-canvas.webp';
+</script></body></html>
