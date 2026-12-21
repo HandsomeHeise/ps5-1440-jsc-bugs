@@ -48,6 +48,26 @@
 </div>
 
 <div class="card">
+  <h2>Update 2026-12-21 — leak + arbitrary read + overflow <span class="tag">follow-up</span></h2>
+  <p>Same bug 267785 (<code>ErrorInstance::computeErrorInfo</code> GC re-entrancy), reshaped into a stable
+  2-frame loop (<code>stackTraceLimit=2</code>, fresh rope per iteration, scrub, jitter, groom), now gives:
+  a <b>heap pointer leak</b> (the missing address), an <b>arbitrary read</b> (16 bytes per HIT, any mapped
+  address), a <b>byte-exact overflow write</b> and an <b>out-of-bounds array</b> (<code>length = 0x57575757</code>).
+  Full write-up: <code>LEAK-TO-ARW.md</code>.</p>
+  <div class="expect"><b>p998:</b> <code>HIT1</code> &rarr; <code>LEAKPTR 0x1000&hellip;</code> &rarr;
+  <code>PHASE2</code> &rarr; <code>HIT2</code> &rarr; <code>READ-HEX &hellip;</code> &rarr; <code>DONE</code>.
+  On <code>BAD-P</code> click again.</div>
+  <div class="expect"><b>p999:</b> <code>HIT1</code> &rarr; <code>FREED</code> &rarr; <code>ARMED</code> &rarr;
+  <code>ARRAY-HIT idx=&hellip; len=1465341783 hex=0x57575757</code> &rarr; <code>DONE</code>.
+  On <code>BAD-P</code> click again.</div>
+  <a class="btn" href="probes/p998.html"><b>Run follow-up &gt; p998 (leak + arbitrary read)</b>
+    <span>Stable trigger, heap pointer leak from the 16-byte tail, then a 16-byte arbitrary read at the leaked pointer.</span></a>
+  <a class="btn" href="probes/p999.html"><b>Run follow-up &gt; p999 (byte-exact overflow -&gt; OOB array)</b>
+    <span>Rope false-length overflow (delta=4188) into the neighbour slice array's IndexingHeader -&gt; length 0x57575757.</span></a>
+  <p class="small">Working on this too? Discord: <b>herrheise</b> (GitHub <a href="https://github.com/HandsomeHeise" style="color:var(--acc)">HandsomeHeise</a>).</p>
+</div>
+
+<div class="card">
   <h2>Bug 1 — ErrorInstance::computeErrorInfo GC re-entrancy <span class="tag">live on 14.40</span></h2>
   <p>Upstream bug 267785, fix <code>00592216a6</code> (2024-03-16). <code>ErrorInstance::computeErrorInfo()</code>
   materialises <code>error.stack</code> without a <code>DeferGC</code> guard: building the stack string allocates,

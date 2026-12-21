@@ -16,6 +16,15 @@ tree was used only to find the fault sites.)
 > Bug 2 gives a controlled 48-bit pointer dereference and still needs an
 > address leak. That gap is documented below.
 
+> **Update 2026-12-21 - the leak gap is closed (follow-up research, console-verified on 14.40).**
+> Same bug 267785, reshaped into a stable 2-frame loop, gives a **heap pointer
+> leak**, a repeatable **arbitrary read** (16 bytes per HIT, any mapped
+> address), a byte-exact **overflow write** and an **out-of-bounds array**
+> (`length = 0x57575757`). Full write-up: [LEAK-TO-ARW.md](LEAK-TO-ARW.md);
+> probes: `document/en/ps5/probes/p998.html` (leak + read) and
+> `p999.html` (overflow -> OOB array).
+> Working on this too and want to compare notes? Discord: **`herrheise`**.
+
 ---
 
 ## TL;DR
@@ -47,6 +56,11 @@ controlled-pointer data, verify steps. Raw console beacons: [EVIDENCE.md](EVIDEN
 
 ## What is missing
 
+> **Update 2026-12-21:** the address leak is solved and the deref is turned into
+> arbitrary read + byte-exact overflow + an OOB array - see
+> [LEAK-TO-ARW.md](LEAK-TO-ARW.md) and probes `p998` / `p999`. The text below
+> is the original pre-leak state, kept for history.
+
 An address — one heap pointer to aim the deref at. Tried and dead on 14.40:
 
 - the 10 JSC heap-chunk addresses hard-coded by the 14.00/14.10 Kraken chain
@@ -65,10 +79,13 @@ issue.**
 
 ```
 document/en/ps5/index.html    the menu/guide page served to the PS5
-document/en/ps5/probes/       p992 (bug 2), p994 (bug 1), p997 (control)
+document/en/ps5/probes/       p992 (bug 2), p994 (bug 1), p997 (control),
+                              p998 (leak + arbitrary read), p999 (overflow -> OOB array)
 serve.py                      HTTPS + DNS server for the PS5 User's Guide
 GUIDE.md                      detailed mechanism / walkthrough / verification
 EVIDENCE.md                   raw console beacon logs
+LEAK-TO-ARW.md                follow-up: stable trigger, heap leak, arbitrary
+                              read, byte-exact overflow, OOB array (2026-12-21)
 ```
 
 ## Testing on your PS5
@@ -103,6 +120,11 @@ Beacons are printed in the server console (`/beacon/P...`).
 - WebKit bug 267785 / fix `00592216a6` — `ErrorInstance::computeErrorInfo`.
 - JSC heap chunk list tried: from the public 14.00/14.10 research (Kraken
   chain, `arw.js`).
+
+## Contact
+
+Follow-up research (leak + arbitrary read + overflow): Discord **`herrheise`**
+(GitHub [HandsomeHeise](https://github.com/HandsomeHeise)).
 
 ## Disclaimer
 

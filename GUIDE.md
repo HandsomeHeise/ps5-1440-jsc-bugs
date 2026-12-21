@@ -201,6 +201,56 @@ probe or log, please open an issue.**
 
 ---
 
+## Update 2026-12-21 - stable trigger, heap leak, arbitrary read, overflow
+
+Follow-up research on the same retail PS5 14.40 closed the "what is still
+missing" gap above. Summary (details, mechanisms, console beacons in
+[LEAK-TO-ARW.md](LEAK-TO-ARW.md)):
+
+- **Stable trigger:** `Error.stackTraceLimit = 2`, a fresh per-iteration rope
+  `prefix + fiber` as the `outer` frame's `displayName`, a flat 64-char
+  `displayName` on the dead inner callee, `scrub(64)` after `outer()`, a
+  jitter allocation before `.stack`, and 2 groom rounds of 220x
+  `slice(0, 25000)` arrays + anchor. The GC then lands on the last captured
+  frame, the process survives, and the confused frame name sits at the end
+  of `.stack`. HITs repeat for thousands of iterations.
+- **What the confusion does:** the outer `resolveRopeWithFunction` sees
+  `fiber0()` = the inner flat `StringImpl*` `Y` as a `JSString*`; its value
+  is `*(Y + 8)` = `Y.m_data8` = `Y + 20`, so the *content* of the inner
+  flatten (`prefix(16) || fiber`) is read as a `StringImpl`:
+  `[4..7]` = length `L`, `[8..15]` = data pointer `ptr`,
+  `[16..19]` = `m_hashAndFlags` = first 4 fiber chars (bit 2 of the first
+  fiber byte must be set: `flagIs8Bit = 1<<2`; `'E'=0x45`/`'W'=0x57` work,
+  `'A'=0x41` takes the 16-bit path and gives garbage). `resolveToBuffer`
+  then copies `L` bytes from `ptr` to `buffer[0..L)` and the `N-16` fiber
+  bytes to `buffer+L` - the frame name becomes
+  `mem[ptr..ptr+L) || fiber[0..N-L)`.
+- **Leak (`L = 0`):** name = `fiber || 16 uninitialised tail bytes` of the
+  recycled 49-page buffer; with the marker-filled groom the tail contains
+  `[hi32(P)][P][lo32(P)]`, so window bytes 4..11 are a JSC heap pointer
+  (`0x00000010_00xxxxxx`, e.g. `0x1000874140`). That is the missing address:
+  14.40 cells/butterflies were seen in `0x10007...`-`0x10067...`, far wider
+  than the Kraken window - which is why the hard-coded guesses died.
+- **Arbitrary read (`L = 16, ptr = P`):** the confused name starts with the
+  16 bytes at `P`; read them from `error.stack` at
+  `lastIndexOf('@') - N`. 16 bytes per HIT, any mapped address; the loop
+  keeps hitting after a HIT, so a queue of targets gives many reads in one
+  page load.
+- **Byte-exact overflow (`L = 16 + DELTA`):** `L + (N - 16) = N + DELTA`
+  bytes are written into the `N`-byte flatten buffer (allocation = 49 pages,
+  slack 4076). Content = last `DELTA` fiber bytes - arbitrary bytes via
+  `TextDecoder('latin1').decode(u8)`. Verified `delta` 13000/40000/70000,
+  and `delta = 4188` writes the neighbour slice array's `IndexingHeader`
+  (`block+0x68`) with `0x57575757` -> **OOB array** (`length = 1465341783`).
+  Probes: `p998.html` (leak + arbitrary read), `p999.html` (overflow -> OOB
+  array).
+
+Open at the time of writing: continuing past the OOB array (GC after the
+corrupted `ArrayWithDouble`) - see LEAK-TO-ARW.md section 8. If you want to
+work on this together: Discord **`herrheise`**.
+
+---
+
 ## Test procedure (PS5 14.40)
 
 1. PC on the same LAN as the PS5.
