@@ -119,6 +119,8 @@ proxy.foo;                                   // asObject(jsNull) -&gt; SEGV at 0
   canvas draw) with no <code>P1001-DONE</code>. If it prints <code>P1001-DONE</code>, this one is fixed.</div>
   <a class="btn" href="probes/p1001.html"><b>Run candidate &gt; p1001 (WebP)</b>
     <span>63×63 10-frame animated WebP, VP8X canvas says 32×32, drawImage to a 32×32 canvas.</span></a>
+  <a class="btn" href="probes/p1002.html"><b>Run p1002 — static WebP sanity check</b>
+    <span>Does the console decode a plain 64x64 static WebP? (expect P1002-LOADED if WebP decoding works at all).</span></a>
 </div>
 
 <div class="card">
