@@ -123,6 +123,8 @@ proxy.foo;                                   // asObject(jsNull) -&gt; SEGV at 0
     <span>Does the console decode a plain 64x64 static WebP? (expect P1002-LOADED if WebP decoding works at all).</span></a>
   <a class="btn" href="probes/p1003.html"><b>Run p1003 — animated WebP with matching 63x63 canvas (control)</b>
     <span>Same 10-frame animation, canvas patched 32→63. If it loads, animated WebP works and PS5 rejected the frame&gt;canvas mismatch specifically.</span></a>
+  <a class="btn" href="probes/p1004.html"><b>Run p1004 — 33×33 frames on 32×32 canvas (small mismatch)</b>
+    <span>3-frame animation, frames 1px larger than canvas. Tests if a small overrun gets past PS5 libwebp.</span></a>
 </div>
 
 <div class="card">
