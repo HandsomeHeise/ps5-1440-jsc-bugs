@@ -121,6 +121,8 @@ proxy.foo;                                   // asObject(jsNull) -&gt; SEGV at 0
     <span>63×63 10-frame animated WebP, VP8X canvas says 32×32, drawImage to a 32×32 canvas.</span></a>
   <a class="btn" href="probes/p1002.html"><b>Run p1002 — static WebP sanity check</b>
     <span>Does the console decode a plain 64x64 static WebP? (expect P1002-LOADED if WebP decoding works at all).</span></a>
+  <a class="btn" href="probes/p1003.html"><b>Run p1003 — animated WebP with matching 63x63 canvas (control)</b>
+    <span>Same 10-frame animation, canvas patched 32→63. If it loads, animated WebP works and PS5 rejected the frame&gt;canvas mismatch specifically.</span></a>
 </div>
 
 <div class="card">
