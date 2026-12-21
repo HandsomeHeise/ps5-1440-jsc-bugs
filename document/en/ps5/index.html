@@ -64,6 +64,8 @@
     <span>Stable trigger, heap pointer leak from the 16-byte tail, then a 16-byte arbitrary read at the leaked pointer.</span></a>
   <a class="btn" href="probes/p999.html"><b>Run follow-up &gt; p999 (byte-exact overflow -&gt; OOB array)</b>
     <span>Rope false-length overflow (delta=4188) into the neighbour slice array's IndexingHeader -&gt; length 0x57575757.</span></a>
+  <a class="btn" href="probes/p1000.html"><b>Run follow-up &gt; p1000 (full chain -&gt; arbitrary read/write)</b>
+    <span>Repaired overflow -&gt; OOB -&gt; fake Float64Array -&gt; raw 64-bit arbitrary read/write (ARWREAD/ARWWRITE/ARWRETARGET true).</span></a>
   <p class="small">Working on this too? Discord: <b>herrheise</b> (GitHub <a href="https://github.com/HandsomeHeise" style="color:var(--acc)">HandsomeHeise</a>).</p>
 </div>
 

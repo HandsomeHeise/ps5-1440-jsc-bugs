@@ -26,10 +26,12 @@ WebKit `616.1.27.211.1`, JIT/DFG/FTL off, through the User's Guide WebView
 | **Arbitrary read** (16 B / HIT) | prefix `len = 16`, `ptr = P` → the confused frame name *starts* with 16 bytes copied from `P`; read them from `error.stack` at `nameStart = lastIndexOf('@') - N` | `P929-READ-HEX 80bc0000001800000000000000000000` at `0x1000874140` |
 | **Byte-exact overflow write** | prefix `len = 16 + DELTA`, `ptr = valid addr` → DELTA bytes past the end of the flattened rope buffer; fiber content = payload (`TextDecoder('latin1')` → arbitrary bytes) | `P936-TAILCHECK rel=4172 hex=45464748494a4b4c4d4e4f5051525354` |
 | **OOB array** | overflow `delta = 4188` lands on the neighbour slice-array's `IndexingHeader` → `publicLength = vectorLength = 0x57575757` | `P939-ARRAY-HIT idx=140 len=1465341783 hex=0x57575757` |
+| **Arbitrary R/W** | repair the neighbour's `PreciseAllocation` header in the same overflow (template read before arming, masked), then fake `Float64Array` in a KEEP block + raw JSValue injection -> `m_vector` retarget | `P1000-ARWREAD true`, `ARWWRITE true`, `ARWRETARGET true`, `ARWW2 true true` |
 
 Probes in this repo: **`p998.html`** (leak + arbitrary read), **`p999.html`**
-(overflow → OOB array). They use the same `/beacon/P...` convention as the
-existing probes.
+(overflow → OOB array), **`p1000.html`** (full chain: repaired overflow → OOB →
+fake `Float64Array` → arbitrary read/write). They use the same `/beacon/P...`
+convention as the existing probes.
 
 ---
 
@@ -355,43 +357,93 @@ The `TextDecoder` / split-header variant (p944 in our log) writes
 
 ---
 
-## 8. What is still open (where we stopped)
+## 8. From OOB array to arbitrary read/write (solved - p1000)
 
-`p999` stops right after `ARRAY-HIT` (the process survives, page stays
-alive). Continuing *past* the ARRAY-HIT is the open point:
+Continuing past ARRAY-HIT used to crash ~1-2 s later (at the first Full GC).
+Root cause, from the source (heap/PreciseAllocation.h/.cpp,
+heap/MarkedSpace.cpp, heap/WeakSet.cpp):
 
-- The corrupted array has `publicLength = vectorLength = 0x57575757`. In our
-  next test (p940) we read the array's cell header via two more HITs to get
-  `bf` (butterfly address) and then planned to use `OOB[k]` as raw double
-  read/write: `OOB[(B - bf)/8]` reads raw memory at `bf + 8k` (slow path
-  only needs `vectorLength`; the IndexingHeader layout means
-  `OOB[(B-bf)/8]` reads `victim[0]`'s raw JSValue, a raw write via
-  `bitsToDouble(addr)` turns `victim[2]` into `victim`).
-- **Snag:** the process crashed ~1–2 s after ARRAY-HIT in every run where
-  the loop continued (or a setTimeout/churn ran) — both with
-  `publicLength=0x57575757` and with the split `publicLength=25000,
-  vectorLength=0x57575757`; a control without arming (KEEP + free + groom +
-  churn) survives 40 churn rounds. `ArrayWithDouble` is confirmed by reading
-  the cell header before arming (`0x00082407` → indexingType `0x07`).
-  Dropping the array reference did not help (stale interpreter registers
-  keep it alive), and a fresh-frame `setTimeout` churn test did not reach
-  its first beacon (p945). So either the Full-GC marking of the corrupted
-  array still walks something despite `DoubleShape`, or something else in
-  the post-HIT heap state (the orphaned inner flatten `Y` / converted rope
-  cell) is involved.
-- Ideas to try next: get `bf` **before** arming (2 reads, KEEP[0] is enough,
-  p942 did it: `bf=0x100029a070`), keep the corrupted array index known and
-  repair its IndexingHeader via a second double array whose butterfly
-  pointer is retargeted (its fake IndexingHeader sits in the 'E'-filled
-  property region before `bf`, giving huge `publicLength`/`vectorLength`
-  for the length check); or do the two post-HIT reads in the **same** GC by
-  finalizing several ErrorInstances at once (batch reads) and repair before
-  any further GC.
+- Large butterflies (25000 slots) are PreciseAllocations, not MarkedBlock
+  cells: block+0x00..0x67 is the PreciseAllocation header
+  (m_next/m_prev, m_indexInSpace, m_cellSize = 0x30d50, flags / m_isMarked,
+  m_attributes, m_lowerTierIndex = 0xff, m_subspace, WeakSet with m_vm),
+  cell = block+0x68 (= IndexingHeader), butterfly = block+0x70. (That is why
+  bf - block = 0x70, and why block+0x68 is the IndexingHeader we hit with
+  delta = 4188.)
+- The overflow writes block+0x00..0x6F of the neighbour - i.e. the whole
+  PreciseAllocation header AND the IndexingHeader. At the next Full GC
+  sweepPreciseAllocations() -> PreciseAllocation::sweep() ->
+  WeakSet::sweep() walks the overwritten m_blocks pointers (0x4545...) and
+  dies. Eden GCs do not sweep old precise allocations (nursery offset),
+  which is why a churn of 10 rounds survived and the process died before 20.
 
-If you have a different way to avoid the post-ARRAY-HIT crash, or want the
-raw p9xx probes from our host, ping me — **Discord: `herrheise`**.
+Fix: carry the original 104-byte header through the overflow.
 
----
+1. Before arming, read the first KEEP array's butterfly (R2..R4:
+   P -> B -> cellK -> bfK) and read 7 x 16 bytes at bfK - 0x70 = the
+   104-byte PreciseAllocation header + 8-byte IndexingHeader
+   (0x30d50, m_subspace, m_vm, 0x61a8/0x61a8).
+2. Mask the template: keep only 0x10..0x1F (cellSize, flags/m_isMarked,
+   attributes, lowerTierIndex), zero 0x00..0x0F (list node) and 0x20..0x67
+   (m_subspace/WeakSet). Two reasons: GC only needs the kept fields for a
+   live marked allocation, and it guarantees no payload byte lies in
+   0x80..0x9F - TextDecoder('latin1') is windows-1252, those bytes become
+   U+2019/... (> 0xFF), turn the decoded fiber into a 16-bit string and
+   silently break the 8-bit confusion (seen live: m_prev = 0x...92... ->
+   153 HITs, hits=0; without the template header the overflow writes 0x45s
+   -> len=0x45454545 and crashes).
+3. Put the 104 masked bytes at fiber [196480..196583] (overflow rel
+   4076..4179 = block+0x00..0x67) and 0x57 x 8 at [196584..196591]
+   (rel 4180..4187 = IndexingHeader) - then ARRAY-HIT works at the first
+   armed HIT and churn 40 -> GCOK: Full GC passes with the repaired header
+   (verified in p951 and p1000).
+
+With the crash gone the rest is standard JSC:
+
+4. After ARRAY-HIT: create MK = {m:1} and 80 contiguous arrays
+   C[i] = srcC.slice(0, 25000) (srcC filled with MK) - each is a 49-page
+   ArrayWithContiguous PreciseAllocation (bf = block+0x70). Addrof MK via
+   victim[0] = MK; read B -> cellM (1 HIT).
+5. Scan the lattice above bfOOB (OOB[k*0x6200], k = 1..199-hitIdx, inside
+   the mapped KEEP range) for cellM bits (slots 0 and 100), and verify by
+   writing OOB[ix+7] = bits(P) and checking C[i][7] === victim (the scan
+   also matches the source array srcC - test candidates until a C slice
+   answers, as in p1000).
+6. Read a real Float64Array(4) cell (48 bytes) for the fake layout:
+   +0 header (structureID, m_type = 0x2f, flags 0x08), +8 butterfly 0,
+   +16 m_vector (raw pointer - Gigacage is off), +24 m_length = 4,
+   +32 m_byteOffset = 0, +40 m_mode = 0x10 (FastTypedArray).
+7. Pick a KEEP double block above bfOOB (slots all 1.1), build the fake
+   cell in slot 100 (OOB raw writes: hdr copy, 0, m_vector = B,
+   m_length = 0x100000, 0, 0x10), write OOB[idxC+7] = bits(fakeAddr) and
+   read F = C[i][7].
+8. Inside one synchronous stretch (no BigInt / no GC; restore the C slot
+   and null F afterwards): F[0] === bits(cellM) (raw read at B),
+   F[0] = bits(P) -> victim[0] === victim (raw write at B),
+   OOB[fakeIdx+2] = bits(bfOOB) -> F[0] === 1.1 (retarget m_vector),
+   F[0] = bits(0x1122334455667788) -> readback + OOB[0] changed. All true
+   on the console (p1000, 09:33):
+
+P1000-FOUND k=3 bfC=0x10023a6070 idxC=75264 cidx=50
+P1000-RAWJS cidx=50 C[ci][7]===victim? true
+P1000-TA3 +32=... w0=0x82f000000b190 mlen=0x4 mode=0x10
+P1000-FAKEPOS keepK=2 keepBf=0x1002375070 fakeIdx=50276 fakeAddr=0x1002375390
+P1000-ARWREAD F[0]==bits(cellM)? true
+P1000-ARWWRITE F[0]=bits(P) -> victim[0]===victim? true
+P1000-ARWRETARGET m_vector=bfOOB -> F[0]===1.1? true
+P1000-ARWRAW persist? true
+P1000-ARWW2 F[0]=bits(0x1122..) readback? true OOB[0] changed? true
+P1000-CHURN c=10
+P1000-GCOK survived churn=10
+
+Arbitrary read/write recipe: set the m_vector word of the fake cell
+(OOB[fakeIdx+2] = bits(target)) -> F[0..n] reads/writes raw 64-bit doubles
+at target (m_length = 0x100000 gives an 8 MB window; re-point for other
+addresses). No GC while the fake pointer sits in the C slot.
+
+Still open: native code execution in WebContent (find the JSC/WebKit binary
+base + gadgets via ARW, fake JSFunction/NativeExecutable or a CFI-valid
+callback -> ROP syscall chain) and then the kernel path (14.40 calibration).
 
 ## 9. Probes in this PR
 
@@ -399,6 +451,7 @@ raw p9xx probes from our host, ping me — **Discord: `herrheise`**.
 |---|---|---|
 | `document/en/ps5/probes/p998.html` | stable 2-frame loop; phase 1 leak, phase 2 read 16 bytes at the leaked pointer | `HIT1 … w16=…` → `LEAKPTR 0x1000…` → `PHASE2` → `HIT2` → `READ-HEX …` → `DONE` (page stays alive). On `BAD-P` click again |
 | `document/en/ps5/probes/p999.html` | 200 kept slice arrays + W-fiber overflow `delta=4188` → IndexingHeader → OOB array | `HIT1` → `FREED` → `ARMED` → `ARRAY-HIT idx=… len=1465341783 hex=0x57575757` → `DONE` (page alive). On `BAD-P` click again |
+| `document/en/ps5/probes/p1000.html` | full chain: header-repaired overflow -> OOB -> 80 C slices -> fake `Float64Array` -> ARW tests + churn | `... ARRAY-HIT len=0x57575757` -> `FOUND ... cidx=...` -> `ARWREAD true` -> `ARWWRITE true` -> `ARWRETARGET true` -> `ARWW2 true true` -> `GCOK` -> `DONE`. On `BAD-P`/`NOFOUND`/`NOKEEP` click again |
 
 Both are self-contained (same `/beacon/P…` convention as p992/p994/p997),
 no dependencies on our host.

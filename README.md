@@ -21,8 +21,9 @@ tree was used only to find the fault sites.)
 > leak**, a repeatable **arbitrary read** (16 bytes per HIT, any mapped
 > address), a byte-exact **overflow write** and an **out-of-bounds array**
 > (`length = 0x57575757`). Full write-up: [LEAK-TO-ARW.md](LEAK-TO-ARW.md);
-> probes: `document/en/ps5/probes/p998.html` (leak + read) and
-> `p999.html` (overflow -> OOB array).
+> probes: `document/en/ps5/probes/p998.html` (leak + read), `p999.html`
+> (overflow -> OOB array) and `p1000.html` (full chain -> **arbitrary
+> read/write** via a fake Float64Array).
 > Working on this too and want to compare notes? Discord: **`herrheise`**.
 
 ---
@@ -80,7 +81,8 @@ issue.**
 ```
 document/en/ps5/index.html    the menu/guide page served to the PS5
 document/en/ps5/probes/       p992 (bug 2), p994 (bug 1), p997 (control),
-                              p998 (leak + arbitrary read), p999 (overflow -> OOB array)
+                              p998 (leak + arbitrary read), p999 (overflow -> OOB array),
+                              p1000 (full chain -> arbitrary read/write)
 serve.py                      HTTPS + DNS server for the PS5 User's Guide
 GUIDE.md                      detailed mechanism / walkthrough / verification
 EVIDENCE.md                   raw console beacon logs

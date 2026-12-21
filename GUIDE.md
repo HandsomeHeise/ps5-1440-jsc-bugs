@@ -243,7 +243,18 @@ missing" gap above. Summary (details, mechanisms, console beacons in
   and `delta = 4188` writes the neighbour slice array's `IndexingHeader`
   (`block+0x68`) with `0x57575757` -> **OOB array** (`length = 1465341783`).
   Probes: `p998.html` (leak + arbitrary read), `p999.html` (overflow -> OOB
-  array).
+  array), `p1000.html` (full chain: repaired overflow -> OOB -> fake
+  Float64Array -> arbitrary read/write).
+- **Arbitrary R/W (p1000):** large butterflies are `PreciseAllocation`s
+  (header at block+0x00..0x67, `IndexingHeader` at block+0x68, bf at
+  block+0x70). The delta=4188 overflow clobbers that header -> Full GC
+  `sweepPreciseAllocations()` -> `WeakSet::sweep()` dies. Carrying a
+  masked 104-byte header template (read at bfK-0x70 before arming) in the
+  payload keeps it valid; then 80 contiguous 25000-slot slices are placed
+  after the hit, a fake `Float64Array` cell is built in a KEEP double
+  block above bfOOB, its pointer is injected into a C-array slot via the
+  OOB raw write, and its `m_vector` retargeted per OOB write -> raw 64-bit
+  read/write anywhere (`ARWREAD/ARWWRITE/ARWRETARGET/ARWW2 true`).
 
 Open at the time of writing: continuing past the OOB array (GC after the
 corrupted `ArrayWithDouble`) - see LEAK-TO-ARW.md section 8. If you want to
