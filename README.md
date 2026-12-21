@@ -16,6 +16,8 @@ This is not a jailbreak and not an exploit chain. One bug is a null-deref
 crash; the other gives a **controlled 48-bit pointer dereference** and still
 needs an address leak to go further.
 
+→ **Detailed guide: [GUIDE.md](GUIDE.md)** — mechanism, trigger walkthrough, controlled-pointer data, verify steps.
+
 ---
 
 ## Bug 1 — Proxy handler-traps-cache null dereference
