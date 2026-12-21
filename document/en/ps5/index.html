@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>PS5 14.40 — JSC bugs</title>
+<style>
+body{background:#111;color:#ccc;font:15px/1.7 monospace;padding:22px;max-width:820px}
+h1{color:#eee;font-size:18px;margin:4px 0 10px}
+a{display:block;color:#6cf;text-decoration:none;padding:12px 14px;margin:10px 0;
+  border:1px solid #243;border-radius:8px;background:#0d1418}
+a b{color:#eee;font-size:15px}
+a span{display:block;color:#789;font-size:13px;margin-top:5px}
+p{color:#667;font-size:13px}
+</style>
+
+<h1>PS5 14.40 — two live JSC bugs (retail console tested)</h1>
+<p>Firmware 26.08-14.40.00 · WebKit 616.1.27.211.1 · JIT off.
+Press a probe. A page that dies = the bug fired.</p>
+
+<a href="probes/p992.html"><b>Bug 2 — p992: ErrorInstance::computeErrorInfo GC re-entrancy (bug 267785)</b>
+<span>100 nested IIFEs with 1 MB displayName strings, then read error.stack.
+Expect: the log stops after <code>P992-ERRMADE</code> and the page dies.
+If you see <code>P992-STACK</code>, the fix is present.</span></a>
+
+<a href="probes/p997.html"><b>Control — p997 (safe): same 100 MB rope, no .stack read</b>
+<span>Expect: <code>P997-STILL ALIVE</code> then <code>P997-DONE</code>. Proves the p992
+death is the bug and not memory exhaustion.</span></a>
+
+<a href="probes/p994.html"><b>Bug 1 — p994: Proxy handler-traps-cache null deref (bug 323085)</b>
+<span>Poly-proto handler, prototype set to null after warm-up, then proxy.foo.
+Expect: page dies right after <code>P994-START</code>.</span></a>
+
+<p>Beacons are printed in the server console as <code>/beacon/P...</code> lines.</p>

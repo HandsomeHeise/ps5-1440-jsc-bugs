@@ -1,0 +1,14 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>p997 control: same rope setup, no error.stack read</title></head>
+<body><pre id="log"></pre>
+<script>
+function emit(t,m){var s=t+(m!==undefined?' '+m:'');document.getElementById('log').textContent+=s+'\n';
+  try{var x=new XMLHttpRequest();x.open('GET','/beacon/P997-'+encodeURIComponent(s),false);x.send();}catch(e){}}
+window.onerror=function(m){emit('ERR',String(m).slice(0,140));};
+emit('START','p997');
+try {
+  const N = 100;
+  var error = (new Function("return (function () { arguments.callee.displayName = 'a'.repeat(0x100000) + 'b'; ".repeat(N) + "return new Error();" + " })();".repeat(N)))();
+  emit('ERRMADE','made (no stack read)');
+  setTimeout(function(){ emit('STILL ALIVE','2s later'); emit('DONE','p997-complete'); }, 2000);
+} catch(e){ emit('EX', String(e).slice(0,140)); }
+</script></body></html>

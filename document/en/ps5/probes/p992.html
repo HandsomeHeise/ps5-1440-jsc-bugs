@@ -1,0 +1,16 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>p992 ErrorInstance computeErrorInfo GC reentrancy (267785)</title></head>
+<body><pre id="log"></pre>
+<script>
+function emit(t,m){var s=t+(m!==undefined?' '+m:'');document.getElementById('log').textContent+=s+'\n';
+  try{var x=new XMLHttpRequest();x.open('GET','/beacon/P992-'+encodeURIComponent(s),false);x.send();}catch(e){}}
+window.onerror=function(m){emit('ERR',String(m).slice(0,140));};
+emit('START','p992');
+try {
+  const NUM_NESTED_FUNCTIONS = 100;
+  const error = (new Function("return (function () { arguments.callee.displayName = 'a'.repeat(0x100000) + 'b'; ".repeat(NUM_NESTED_FUNCTIONS) + "return new Error();" + " })();".repeat(NUM_NESTED_FUNCTIONS)))();
+  emit('ERRMADE','made');
+  var st = error.stack;
+  emit('STACK','len=' + st.length);
+} catch(e){ emit('EX', String(e).slice(0,140)); }
+emit('DONE','p992-complete');
+</script></body></html>
