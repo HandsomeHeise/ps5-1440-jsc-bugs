@@ -111,23 +111,6 @@ proxy.foo;                                   // asObject(jsNull) -&gt; SEGV at 0
 </div>
 
 <div class="card">
-  <h2>Candidate — WebP frame-exceeds-canvas OOB write (bug 321749) <span class="tag">testing</span></h2>
-  <p>Non-Cocoa image decoder fix (2026-08-31): <code>WEBPImageDecoder::applyPostProcessing</code> uses the
-  decoded frame's own width/height instead of the canvas-clipped frame rect → OOB write into the backing
-  store. PS5 builds with <code>USE_WEBP ON</code> (AVIF/JPEGXL off).</p>
-  <div class="expect"><b>Expect if vulnerable:</b> the page dies at <code>P1001-DREW</code> (or on the
-  canvas draw) with no <code>P1001-DONE</code>. If it prints <code>P1001-DONE</code>, this one is fixed.</div>
-  <a class="btn" href="probes/p1001.html"><b>Run candidate &gt; p1001 (WebP)</b>
-    <span>63×63 10-frame animated WebP, VP8X canvas says 32×32, drawImage to a 32×32 canvas.</span></a>
-  <a class="btn" href="probes/p1002.html"><b>Run p1002 — static WebP sanity check</b>
-    <span>Does the console decode a plain 64x64 static WebP? (expect P1002-LOADED if WebP decoding works at all).</span></a>
-  <a class="btn" href="probes/p1003.html"><b>Run p1003 — animated WebP with matching 63x63 canvas (control)</b>
-    <span>Same 10-frame animation, canvas patched 32→63. If it loads, animated WebP works and PS5 rejected the frame&gt;canvas mismatch specifically.</span></a>
-  <a class="btn" href="probes/p1004.html"><b>Run p1004 — 33×33 frames on 32×32 canvas (small mismatch)</b>
-    <span>3-frame animation, frames 1px larger than canvas. Tests if a small overrun gets past PS5 libwebp.</span></a>
-</div>
-
-<div class="card">
   <h2>How to use this page</h2>
   <p>This page is served by <code>serve.py</code> over HTTPS on your LAN, and it answers DNS for
   <code>manuals.playstation.net</code>. On the PS5: network settings → DNS manual → primary = the PC's IP,
